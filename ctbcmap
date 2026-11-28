@@ -1,0 +1,1893 @@
+```html
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>中國信託商業銀行 全台分行互動地圖</title>
+  <meta name="theme-color" content="#007c6e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="中信分行地圖" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link id="pwaIcon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%23007c6e'/%3E%3Ctext x='96' y='118' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='76' fill='%23ffffff'%3E822%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%23007c6e'/%3E%3Ctext x='96' y='118' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='76' fill='%23ffffff'%3E822%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+    :root {
+      --ctbc-green: #007c6e;
+      --ctbc-green-dark: #005c51;
+      --ctbc-green-light: #e6f4f2;
+      --line-green: #06c755;
+      --bg-slate: #f4f6f8;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-slate);
+      color: #111827;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .county-path {
+      transition: fill 0.2s ease, stroke-width 0.2s ease, opacity 0.2s ease;
+      cursor: pointer;
+    }
+    .county-path:hover {
+      filter: brightness(0.92);
+    }
+    .town-path {
+      transition: fill 0.2s ease;
+    }
+    .branch-pin {
+      cursor: pointer;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .branch-pin:hover circle.pin-bg {
+      filter: brightness(1.1);
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.75; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+    .pin-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top LINE TODAY Style Header -->
+  <header class="sticky top-0 z-40 bg-white border-b border-gray-200 shadow-sm">
+    <div class="max-w-6xl mx-auto px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-[#007c6e] flex items-center justify-center text-white font-black text-sm shrink-0 shadow-sm">
+          822
+        </div>
+        <div class="min-w-0">
+          <div class="text-[11px] text-gray-500 font-medium leading-tight">全台行政區對照</div>
+          <h1 class="text-base sm:text-lg font-extrabold text-gray-900 truncate leading-tight">
+            中國信託商業銀行 全台分行地圖
+          </h1>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btnInstallApp" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#007c6e] text-xs font-bold transition" title="加到手機主畫面">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">加到主畫面</span>
+        </button>
+        <button id="btnResetAll" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 text-xs font-bold transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>全台總覽</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- LINE TODAY Style Election Progress / Share Bar -->
+    <div class="max-w-6xl mx-auto px-3 sm:px-5 pb-2.5">
+      <div class="flex items-center justify-between text-[11px] font-bold text-gray-600 mb-1">
+        <span>全台據點分佈 (<span id="totalBranchBadge" class="text-[#007c6e]">159</span> 處)</span>
+        <span class="text-gray-400">點選縣市區塊放大檢視</span>
+      </div>
+      <div id="regionStackedBar" class="w-full h-2.5 rounded-full overflow-hidden flex bg-gray-200 shadow-inner"></div>
+      <div id="regionChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 pb-0.5"></div>
+    </div>
+  </header>
+
+  <!-- Search & Excel Import Bar -->
+  <div class="bg-white border-b border-gray-200 px-3 sm:px-5 py-2 space-y-2">
+    <div class="max-w-6xl mx-auto flex items-center gap-2">
+      <div class="relative flex-1 min-w-0">
+        <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="搜尋分行、代碼或路名..."
+          class="w-full pl-9 pr-8 py-2 bg-gray-100 focus:bg-white border border-transparent focus:border-[#007c6e] rounded-xl text-sm text-gray-900 placeholder-gray-400 outline-none transition"
+        />
+        <button id="btnClearSearch" type="button" class="hidden absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-700" aria-label="清除搜尋">
+          <i data-lucide="x-circle" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <button id="btnAddOrEditBranch" type="button" class="shrink-0 w-9 h-9 rounded-xl bg-emerald-50 hover:bg-emerald-100 active:bg-emerald-200 text-[#007c6e] border border-[#007c6e]/25 flex items-center justify-center transition" title="新增或編輯分行資訊" aria-label="新增或編輯分行資訊">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+      </button>
+      <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+      <button id="btnUploadExcel" type="button" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#007c6e] hover:bg-[#005c51] active:bg-[#004a41] text-white text-xs font-bold shadow-xs transition">
+        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+        <span>匯入報修</span>
+      </button>
+      <button id="btnPreviewRepairTable" type="button" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 active:bg-gray-300 text-gray-700 text-xs font-bold transition" title="報修案件表格預覽">
+        <i data-lucide="table-2" class="w-4 h-4"></i>
+        <span>案件表格</span>
+      </button>
+    </div>
+
+    <!-- Repair Status Summary Bar (visible after Excel import) -->
+    <div id="repairSummaryBar" class="hidden max-w-6xl mx-auto flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-gray-100 text-xs">
+      <div class="flex items-center flex-wrap gap-2">
+        <span class="font-extrabold text-gray-800">報修案件 <span id="repairTotalCount" class="text-[#007c6e]">0</span> 筆</span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-50 text-green-800 font-bold border border-green-200">
+          <span class="w-2 h-2 rounded-full bg-green-500"></span>1.5天內 <span id="repairGreenCount">0</span>
+        </span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-yellow-50 text-yellow-800 font-bold border border-yellow-200">
+          <span class="w-2 h-2 rounded-full bg-yellow-500"></span>1.5~3天 <span id="repairYellowCount">0</span>
+        </span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 text-red-800 font-bold border border-red-200">
+          <span class="w-2 h-2 rounded-full bg-red-500"></span>3天以上 <span id="repairRedCount">0</span>
+        </span>
+        <span id="repairUnmatchedNote" class="hidden text-[11px] text-amber-700 font-medium"></span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btnToggleRepairOnly" type="button" class="px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-gray-700 font-bold hover:bg-gray-50 transition">
+          僅看有報修分行
+        </button>
+        <button id="btnClearRepairs" type="button" class="px-2 py-1 rounded-lg text-gray-500 hover:text-rose-600 hover:bg-rose-50 font-bold transition">
+          清除
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace: Map + Address Panel -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-0 sm:px-5 py-0 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-5">
+
+    <!-- Left/Top: Interactive Taiwan & Regional Zoom Map -->
+    <section class="lg:col-span-7 bg-white sm:rounded-2xl sm:shadow-sm border-b sm:border border-gray-200 flex flex-col overflow-hidden relative">
+      <!-- Map Toolbar -->
+      <div class="px-3.5 py-2.5 border-b border-gray-100 flex items-center justify-between gap-2 bg-slate-50/70">
+        <div class="flex items-center gap-2 min-w-0">
+          <button id="btnMapBack" type="button" class="hidden items-center gap-1 px-2.5 py-1 rounded-lg bg-[#007c6e] text-white text-xs font-bold shadow-sm hover:bg-[#005c51] transition shrink-0">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            <span>返回全台</span>
+          </button>
+          <div class="min-w-0">
+            <div id="mapBreadcrumb" class="text-sm font-extrabold text-gray-900 truncate">
+              台灣本島與離島行政區
+            </div>
+            <div id="mapSubHint" class="text-[11px] text-gray-500 truncate">
+              點擊縣市區塊可放大區域地圖，查看分行與地址
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btnZoomIn" type="button" class="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-gray-700 hover:bg-gray-50 active:bg-gray-100 shadow-xs" aria-label="放大地圖">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+          </button>
+          <button id="btnZoomOut" type="button" class="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-gray-700 hover:bg-gray-50 active:bg-gray-100 shadow-xs" aria-label="縮小地圖">
+            <i data-lucide="minus" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Map Canvas -->
+      <div id="mapContainer" class="relative w-full h-[380px] sm:h-[480px] lg:h-[580px] bg-gradient-to-b from-sky-50/80 to-slate-100/70 select-none overflow-hidden">
+        <!-- Loading Overlay -->
+        <div id="mapLoading" class="absolute inset-0 flex flex-col items-center justify-center bg-white/85 z-20 gap-2">
+          <div class="w-8 h-8 border-4 border-[#007c6e]/20 border-t-[#007c6e] rounded-full animate-spin"></div>
+          <p class="text-xs font-bold text-gray-600">載入台灣縣市與鄉鎮市區圖資中...</p>
+        </div>
+
+        <!-- Error Overlay -->
+        <div id="mapError" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-white/95 z-20 p-6 text-center gap-2">
+          <i data-lucide="map-pin-off" class="w-8 h-8 text-rose-500"></i>
+          <p class="text-sm font-bold text-gray-800">無法載入地圖向量圖資</p>
+          <p class="text-xs text-gray-500">請檢查網路連線後重新整理，下方仍可瀏覽完整縣市分行與地址清單。</p>
+        </div>
+
+        <svg id="taiwanSvg" class="w-full h-full block touch-none"></svg>
+
+        <!-- Choropleth Legend (Taiwan Overview) -->
+        <div id="mapLegend" class="hidden absolute bottom-3 left-3 bg-white/95 backdrop-blur-xs border border-gray-200 rounded-xl px-2.5 py-2 shadow-sm pointer-events-none">
+          <div class="text-[10px] font-bold text-gray-600 mb-1">縣市分行數</div>
+          <div class="flex items-center gap-1 text-[10px] text-gray-500 font-medium">
+            <span class="w-3 h-3 rounded-xs bg-[#e5e7eb] inline-block border border-gray-300"></span><span>0</span>
+            <span class="w-3 h-3 rounded-xs bg-[#a7f3d0] inline-block"></span><span>1-4</span>
+            <span class="w-3 h-3 rounded-xs bg-[#34d399] inline-block"></span><span>5-12</span>
+            <span class="w-3 h-3 rounded-xs bg-[#0d9488] inline-block"></span><span>13-20</span>
+            <span class="w-3 h-3 rounded-xs bg-[#064e3b] inline-block"></span><span>21+</span>
+          </div>
+        </div>
+
+        <!-- Floating Selected Branch Callout on Map -->
+        <div id="mapCallout" class="hidden absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:w-80 bg-white/95 backdrop-blur-md border border-[#007c6e]/30 rounded-2xl p-3 shadow-lg z-10">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 mb-0.5">
+                <span id="calloutCode" class="px-1.5 py-0.5 rounded bg-[#007c6e] text-white text-[10px] font-bold"></span>
+                <span id="calloutDistrict" class="text-[11px] font-bold text-[#007c6e]"></span>
+              </div>
+              <h3 id="calloutName" class="text-sm font-extrabold text-gray-900 truncate"></h3>
+              <p id="calloutAddress" class="text-xs text-gray-600 mt-0.5 leading-snug"></p>
+              <div id="calloutRepairs" class="hidden mt-2 pt-2 border-t border-gray-100 space-y-1 max-h-28 overflow-y-auto"></div>
+            </div>
+            <button id="btnCloseCallout" type="button" class="p-1 text-gray-400 hover:text-gray-700 shrink-0" aria-label="關閉氣泡">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div class="flex items-center gap-2 mt-2.5 pt-2 border-t border-gray-100">
+            <button id="btnCalloutCopy" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold flex items-center justify-center gap-1 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>複製地址</span>
+            </button>
+            <a id="btnCalloutGmap" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 py-1.5 px-2.5 rounded-lg bg-[#007c6e] hover:bg-[#005c51] text-white text-xs font-bold flex items-center justify-center gap-1 transition">
+              <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
+              <span>地圖導航</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right/Bottom: LINE TODAY Style Leaderboard & Address List -->
+    <section class="lg:col-span-5 bg-white sm:rounded-2xl sm:shadow-sm sm:border border-gray-200 flex flex-col lg:h-[630px] overflow-hidden">
+      <!-- Panel Header -->
+      <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between gap-2 bg-white sticky top-0 z-10">
+        <div>
+          <h2 id="panelTitle" class="text-sm sm:text-base font-extrabold text-gray-900">
+            各縣市分行統計排行
+          </h2>
+          <p id="panelSubtitle" class="text-xs text-gray-500">
+            點擊任一縣市即可放大檢視區域地圖與地址
+          </p>
+        </div>
+        <span id="panelCountBadge" class="px-2.5 py-1 rounded-full bg-emerald-50 text-[#007c6e] text-xs font-extrabold shrink-0">
+          22 縣市
+        </span>
+      </div>
+
+      <!-- District Filter Pills (Only visible in County Zoom view) -->
+      <div id="districtFilterBar" class="hidden px-3.5 py-2 border-b border-gray-100 bg-slate-50/60 gap-1.5 overflow-x-auto no-scrollbar shrink-0"></div>
+
+      <!-- Scrollable List Content -->
+      <div id="panelList" class="flex-1 overflow-y-auto p-3 sm:p-3.5 space-y-2.5"></div>
+    </section>
+
+  </main>
+
+  <!-- PWA Add-to-Home-Screen Guide Modal -->
+  <div id="pwaModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-[#007c6e] text-white font-black text-sm flex items-center justify-center">822</div>
+          <div>
+            <h3 class="text-base font-extrabold text-gray-900">加到手機主畫面</h3>
+            <p class="text-xs text-gray-500">像原生 App 一樣全螢幕快速開啟</p>
+          </div>
+        </div>
+        <button id="btnClosePwaModal" type="button" class="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg" aria-label="關閉">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="bg-slate-50 rounded-xl p-3.5 space-y-2 text-xs text-gray-700 leading-relaxed">
+        <p><strong class="text-gray-900">iPhone (Safari)：</strong>點選瀏覽器下方「<strong>分享</strong>」按鈕 → 往下滑選擇「<strong>加入主畫面</strong>」→ 點選「新增」。</p>
+        <p><strong class="text-gray-900">Android (Chrome)：</strong>點選右上角「<strong>⋮</strong>」選單 → 選擇「<strong>加到主畫面</strong>」或「<strong>安裝應用程式</strong>」。</p>
+        <p class="text-[11px] text-gray-500 pt-1 border-t border-gray-200">提醒：須將本網頁檔案託管於 HTTPS 靜態網頁空間（如 Cloudflare Pages、GitHub Pages 或公司內網伺服器）後開啟網址，才能順利安裝。</p>
+      </div>
+      <button id="btnConfirmPwaModal" type="button" class="w-full py-2.5 rounded-xl bg-[#007c6e] hover:bg-[#005c51] text-white text-sm font-bold transition">
+        我知道了
+      </button>
+    </div>
+  </div>
+
+  <!-- Repair Cases Table Preview Modal -->
+  <div id="repairTableModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-3xl max-h-[88vh] rounded-t-2xl sm:rounded-2xl shadow-xl flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 bg-white shrink-0">
+        <div>
+          <h3 class="text-base font-extrabold text-gray-900">報修案件總覽表格</h3>
+          <p id="repairTableSubtitle" class="text-xs text-gray-500">依綠 → 黃 → 紅排序，點擊列可定位至該分行</p>
+        </div>
+        <button id="btnCloseRepairTable" type="button" class="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg" aria-label="關閉表格">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="repairTableFilterBar" class="px-4 py-2 border-b border-gray-100 bg-slate-50 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+        <button type="button" data-level="ALL" class="rt-filter-btn px-2.5 py-1 rounded-full text-xs font-bold bg-[#007c6e] text-white border border-[#007c6e]">全部</button>
+        <button type="button" data-level="green" class="rt-filter-btn px-2.5 py-1 rounded-full text-xs font-bold bg-white text-green-700 border border-gray-200 inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500"></span>1.5天內</button>
+        <button type="button" data-level="yellow" class="rt-filter-btn px-2.5 py-1 rounded-full text-xs font-bold bg-white text-yellow-800 border border-gray-200 inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-yellow-500"></span>1.5~3天</button>
+        <button type="button" data-level="red" class="rt-filter-btn px-2.5 py-1 rounded-full text-xs font-bold bg-white text-red-700 border border-gray-200 inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500"></span>3天以上</button>
+      </div>
+
+      <div id="repairTableBody" class="flex-1 overflow-auto p-3 sm:p-4"></div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Branch Modal -->
+  <div id="branchEditorModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md max-h-[90vh] rounded-t-2xl sm:rounded-2xl shadow-xl flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-gray-200 flex items-center justify-between bg-white shrink-0">
+        <h3 id="branchEditorTitle" class="text-base font-extrabold text-gray-900">新增 / 編輯分行資訊</h3>
+        <button id="btnCloseBranchEditor" type="button" class="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg" aria-label="關閉">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="px-4 pt-3 pb-2 bg-slate-50 border-b border-gray-100 flex gap-2 shrink-0">
+        <button id="tabAddBranch" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-[#007c6e] text-white transition">新增分行</button>
+        <button id="tabEditBranch" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-gray-700 border border-gray-200 transition">編輯現有分行</button>
+      </div>
+
+      <form id="branchEditorForm" class="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+        <div id="editBranchSelectWrap" class="hidden space-y-2 p-2.5 rounded-xl bg-slate-50 border border-gray-200">
+          <div>
+            <label for="editFilterCounty" class="block font-bold text-gray-700 mb-1">篩選縣市</label>
+            <select id="editFilterCounty" class="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 text-xs outline-none focus:border-[#007c6e]"></select>
+          </div>
+          <div>
+            <label for="editBranchSelect" class="block font-bold text-gray-700 mb-1">選擇要編輯的分行 *</label>
+            <select id="editBranchSelect" class="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 text-xs outline-none focus:border-[#007c6e]"></select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="inputBranchName" class="block font-bold text-gray-700 mb-1">分行名稱 *</label>
+            <input id="inputBranchName" type="text" required placeholder="例如：信義分行" class="w-full px-3 py-2 rounded-xl border border-gray-300 text-gray-900 outline-none focus:border-[#007c6e]" />
+          </div>
+          <div>
+            <label for="inputBranchCode" class="block font-bold text-gray-700 mb-1">分行代碼 *</label>
+            <input id="inputBranchCode" type="text" required placeholder="例如：3800" class="w-full px-3 py-2 rounded-xl border border-gray-300 text-gray-900 outline-none focus:border-[#007c6e]" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="inputBranchCounty" class="block font-bold text-gray-700 mb-1">縣市 *</label>
+            <select id="inputBranchCounty" required class="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 outline-none focus:border-[#007c6e]"></select>
+          </div>
+          <div>
+            <label for="inputBranchDistrict" class="block font-bold text-gray-700 mb-1">鄉鎮市區 *</label>
+            <input id="inputBranchDistrict" type="text" required list="districtSuggestions" placeholder="例如：信義區" class="w-full px-3 py-2 rounded-xl border border-gray-300 text-gray-900 outline-none focus:border-[#007c6e]" />
+            <datalist id="districtSuggestions"></datalist>
+          </div>
+        </div>
+
+        <div>
+          <label for="inputBranchAddress" class="block font-bold text-gray-700 mb-1">完整地址 *</label>
+          <input id="inputBranchAddress" type="text" required placeholder="例如：臺北市信義區松高路9號" class="w-full px-3 py-2 rounded-xl border border-gray-300 text-gray-900 outline-none focus:border-[#007c6e]" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="inputBranchPhone" class="block font-bold text-gray-700 mb-1">聯絡電話（選填）</label>
+            <input id="inputBranchPhone" type="text" placeholder="例如：02-27221668" class="w-full px-3 py-2 rounded-xl border border-gray-300 text-gray-900 outline-none focus:border-[#007c6e]" />
+          </div>
+          <div>
+            <label for="inputBranchContact" class="block font-bold text-gray-700 mb-1">聯絡人（選填）</label>
+            <input id="inputBranchContact" type="text" placeholder="例如：王小明" class="w-full px-3 py-2 rounded-xl border border-gray-300 text-gray-900 outline-none focus:border-[#007c6e]" />
+          </div>
+        </div>
+
+        <p id="branchEditorError" class="hidden text-rose-600 font-bold"></p>
+
+        <div class="pt-2 flex items-center gap-2">
+          <button id="btnCancelBranchEditor" type="button" class="flex-1 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold transition">取消</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-[#007c6e] hover:bg-[#005c51] text-white font-bold transition">儲存分行</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-gray-900 text-white text-xs font-bold shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
+    已複製地址
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. GROUNDED CTBC BANK (822) BRANCHES DATASET
+    //    來源：金融機構分行資訊 (mxp.tw/banks-822) 及中國信託官方分行列表 (ecash.ctbcbank.com)
+    // =========================================================================
+    const RAW_BRANCHES = [
+      // 臺北市 (48)
+      { code: "0901", name: "營業部", county: "臺北市", district: "南港區", address: "臺北市南港區經貿二路168號1樓、2樓、7樓、8樓及188號12樓", phone: "02-33277777" },
+      { code: "0015", name: "敦北分行", county: "臺北市", district: "松山區", address: "臺北市松山區敦化北路122號地下一樓、1、2、3樓", phone: "02-27169789" },
+      { code: "0071", name: "城東分行", county: "臺北市", district: "中山區", address: "臺北市中山區南京東路二段88號地下一樓、一樓", phone: "02-25677377" },
+      { code: "0093", name: "中崙分行", county: "臺北市", district: "松山區", address: "臺北市松山區八德路四段85號1、2樓", phone: "02-27672669" },
+      { code: "0107", name: "城中分行", county: "臺北市", district: "中正區", address: "臺北市中正區重慶南路一段83號1樓、2樓、4樓、地下室一樓", phone: "02-23818740" },
+      { code: "0141", name: "中山分行", county: "臺北市", district: "中山區", address: "臺北市中山區中山北路二段102號、102號2樓及106之2號1樓", phone: "02-25235222" },
+      { code: "0152", name: "仁愛分行", county: "臺北市", district: "大安區", address: "臺北市大安區仁愛路四段337號、339號、341號及343號", phone: "02-27754600" },
+      { code: "0163", name: "敦南分行", county: "臺北市", district: "大安區", address: "臺北市大安區敦化南路2段68號、70號及四維路143號、145號", phone: "02-23253616" },
+      { code: "0185", name: "忠孝分行", county: "臺北市", district: "大安區", address: "臺北市大安區忠孝東路四段71號、73之14號及75之14號", phone: "02-27520310" },
+      { code: "0255", name: "松山分行", county: "臺北市", district: "信義區", address: "臺北市信義區忠孝東路五段550號1樓、2樓", phone: "02-23466711" },
+      { code: "0347", name: "公館分行", county: "臺北市", district: "大安區", address: "臺北市大安區羅斯福路三段311、313、315號及309號2樓之1、之2", phone: "02-23623377" },
+      { code: "0406", name: "天母分行", county: "臺北市", district: "士林區", address: "臺北市士林區中山北路六段90號1樓、2樓", phone: "02-28322888" },
+      { code: "0451", name: "內湖分行", county: "臺北市", district: "內湖區", address: "臺北市內湖區成功路四段358號", phone: "02-27938668" },
+      { code: "0495", name: "南東分行(原永吉)", county: "臺北市", district: "中山區", address: "臺北市中山區南京東路一段108號", phone: "02-27617999" },
+      { code: "0543", name: "市府分行", county: "臺北市", district: "信義區", address: "臺北市信義區松高路9號、9號2樓", phone: "02-27221668" },
+      { code: "0587", name: "東湖分行", county: "臺北市", district: "內湖區", address: "臺北市內湖區成功路五段460號", phone: "02-26312288" },
+      { code: "0602", name: "大安分行", county: "臺北市", district: "中正區", address: "臺北市中正區羅斯福路二段102號1樓、2樓及2樓之1", phone: "02-33651988" },
+      { code: "0624", name: "承德分行", county: "臺北市", district: "大同區", address: "臺北市大同區承德路一段17號1樓、2樓、3樓、4樓之3、5樓", phone: "02-25562088" },
+      { code: "0635", name: "復興分行", county: "臺北市", district: "大安區", address: "臺北市大安區敦化南路1段251號1、2樓", phone: "02-27771988" },
+      { code: "0646", name: "石牌分行", county: "臺北市", district: "北投區", address: "臺北市北投區石牌路二段46號1樓、2樓、3樓、4樓", phone: "02-28213366" },
+      { code: "0657", name: "城北分行", county: "臺北市", district: "中山區", address: "臺北市中山區松江路218號1樓、220號2樓", phone: "02-25623789" },
+      { code: "0668", name: "萬華分行", county: "臺北市", district: "萬華區", address: "臺北市萬華區長沙街2段92、96號1樓", phone: "02-23898188" },
+      { code: "0679", name: "西松分行", county: "臺北市", district: "松山區", address: "臺北市松山區南京東路五段241號1、2樓", phone: "02-37655588" },
+      { code: "0680", name: "北投分行", county: "臺北市", district: "北投區", address: "臺北市北投區光明路217號1樓及地下1樓", phone: "02-28983039" },
+      { code: "0691", name: "安和分行", county: "臺北市", district: "大安區", address: "臺北市大安區安和路二段193號、195號1、2樓", phone: "02-27386171" },
+      { code: "0705", name: "西湖分行", county: "臺北市", district: "內湖區", address: "臺北市內湖區內湖路一段244號1樓", phone: "02-27999588" },
+      { code: "0716", name: "瑞光分行", county: "臺北市", district: "內湖區", address: "臺北市內湖區內湖路一段514號、516號", phone: "02-27985600" },
+      { code: "0738", name: "民生分行", county: "臺北市", district: "中山區", address: "臺北市中山區民生東路一段58號1、2樓", phone: "02-25641818" },
+      { code: "1218", name: "復北分行", county: "臺北市", district: "松山區", address: "臺北市松山區復興北路363號", phone: "02-87705566" },
+      { code: "1241", name: "延吉分行", county: "臺北市", district: "大安區", address: "臺北市大安區忠孝東路4段284～300號", phone: "02-27716000" },
+      { code: "1252", name: "信義分行", county: "臺北市", district: "大安區", address: "臺北市大安區信義路4段236號1樓", phone: "02-27079977" },
+      { code: "1285", name: "士林分行", county: "臺北市", district: "士林區", address: "臺北市士林區中正路307、309、311號1、2樓", phone: "02-28839900" },
+      { code: "1296", name: "東民生分行", county: "臺北市", district: "中山區", address: "臺北市中山區民生東路3段51號", phone: "02-25093656" },
+      { code: "1300", name: "文山分行", county: "臺北市", district: "文山區", address: "臺北市文山區辛亥路四段248、250號1樓、2樓、地下1樓", phone: "02-29335358" },
+      { code: "2134", name: "富錦分行", county: "臺北市", district: "松山區", address: "臺北市松山區民生東路5段165號、165之3號、165之4號", phone: "02-27602766" },
+      { code: "2145", name: "站前分行", county: "臺北市", district: "中正區", address: "臺北市中正區忠孝西路一段4號", phone: "02-23113598" },
+      { code: "2178", name: "木柵分行", county: "臺北市", district: "文山區", address: "臺北市文山區木柵路三段69、71、73號1、2樓", phone: "02-29375890" },
+      { code: "2215", name: "東門分行", county: "臺北市", district: "中正區", address: "臺北市中正區信義路二段213號", phone: "02-23958000" },
+      { code: "2248", name: "劍潭分行", county: "臺北市", district: "士林區", address: "臺北市士林區承德路4段150號1樓", phone: "02-28827979" },
+      { code: "2271", name: "華山分行", county: "臺北市", district: "中正區", address: "臺北市中正區忠孝東路1段55號及55號2樓", phone: "02-23413000" },
+      { code: "2282", name: "龍江分行", county: "臺北市", district: "中山區", address: "臺北市中山區南京東路三段65號1樓", phone: "02-25158811" },
+      { code: "2293", name: "成功分行", county: "臺北市", district: "內湖區", address: "臺北市內湖區成功路四段161號、161號2樓及159號2樓", phone: "02-87911686" },
+      { code: "3119", name: "大直分行", county: "臺北市", district: "中山區", address: "臺北市中山區明水路638號、640號、642號、636號2樓之2、之3", phone: "02-85026002" },
+      { code: "3120", name: "景美分行", county: "臺北市", district: "文山區", address: "臺北市文山區羅斯福路6段405號、407號", phone: "02-29329838" },
+      { code: "3153", name: "長安分行", county: "臺北市", district: "中山區", address: "臺北市中山區復興北路26號、28號", phone: "02-27785881" },
+      { code: "3201", name: "北天母分行", county: "臺北市", district: "士林區", address: "臺北市士林區天母西路10號及10之1號", phone: "02-28766100" },
+      { code: "3212", name: "民權西路分行", county: "臺北市", district: "大同區", address: "臺北市大同區民權西路104之1號", phone: "02-25572919" },
+      { code: "3658", name: "大稻埕分行", county: "臺北市", district: "大同區", address: "臺北市大同區南京西路227、229、231號", phone: "02-85905198" },
+      { code: "0200", name: "南港分行", county: "臺北市", district: "南港區", address: "臺北市南港區南港路三段9號、11號", phone: "02-81700007" },
+
+      // 新北市 (28)
+      { code: "0060", name: "三重分行", county: "新北市", district: "三重區", address: "新北市三重區正義北路208號地下1樓至2樓、204號、206號", phone: "02-29828121" },
+      { code: "0130", name: "雙和分行", county: "新北市", district: "永和區", address: "新北市永和區中正路588號地下1樓至2樓", phone: "02-29233333" },
+      { code: "0174", name: "板橋分行", county: "新北市", district: "板橋區", address: "新北市板橋區文化路一段187號", phone: "02-29606600" },
+      { code: "0266", name: "新莊分行", county: "新北市", district: "新莊區", address: "新北市新莊區中正路320號", phone: "02-29929696" },
+      { code: "0303", name: "蘆洲分行", county: "新北市", district: "蘆洲區", address: "新北市蘆洲區中山一路211號1樓、2樓之2", phone: "02-28482008" },
+      { code: "0314", name: "新店分行", county: "新北市", district: "新店區", address: "新北市新店區北新路一段148、150號1~2樓", phone: "02-29129988" },
+      { code: "0369", name: "土城分行", county: "新北市", district: "土城區", address: "新北市土城區中央路二段286號1~2樓、286-1號與288號1樓", phone: "02-22630888" },
+      { code: "0417", name: "板新分行", county: "新北市", district: "板橋區", address: "新北市板橋區中山路一段293之1號1樓、2樓", phone: "02-89611500" },
+      { code: "0484", name: "重陽分行", county: "新北市", district: "三重區", address: "新北市三重區重陽路1段66號1樓、68號1樓、三陽路2號1樓", phone: "02-89881199" },
+      { code: "0521", name: "永和分行", county: "新北市", district: "永和區", address: "新北市永和區中山路一段215號、217號、219號1樓", phone: "02-89235008" },
+      { code: "0576", name: "江翠分行", county: "新北市", district: "板橋區", address: "新北市板橋區文化路二段242號", phone: "02-22578999" },
+      { code: "0749", name: "中和分行", county: "新北市", district: "中和區", address: "新北市中和區中山路二段261號1樓", phone: "02-22452277" },
+      { code: "0750", name: "重新分行", county: "新北市", district: "三重區", address: "新北市三重區重新路二段42-1號", phone: "02-89726189" },
+      { code: "0761", name: "丹鳳分行", county: "新北市", district: "新莊區", address: "新北市新莊區中正路879之15號、879之16號2樓", phone: "02-29066888" },
+      { code: "0772", name: "北新店分行", county: "新北市", district: "新店區", address: "新北市新店區民權路25號1樓", phone: "02-29135000" },
+      { code: "0783", name: "汐止分行", county: "新北市", district: "汐止區", address: "新北市汐止區大同路二段210、212、216、218、220號1樓", phone: "02-26489699" },
+      { code: "0794", name: "金城分行", county: "新北市", district: "土城區", address: "新北市土城區金城路3段14號1、2樓、16號1、2樓", phone: "02-22601177" },
+      { code: "0808", name: "樹林分行", county: "新北市", district: "樹林區", address: "新北市樹林區中山路一段122號1-2樓、124號1-2樓", phone: "02-26812345" },
+      { code: "0819", name: "南勢角分行", county: "新北市", district: "永和區", address: "新北市永和區中正路63號、65號一至二樓", phone: "02-29498838" },
+      { code: "0820", name: "北新莊分行", county: "新北市", district: "新莊區", address: "新北市新莊區中華路二段57號1樓、2樓", phone: "02-22776789" },
+      { code: "2101", name: "淡水分行", county: "新北市", district: "淡水區", address: "新北市淡水區中山路123號", phone: "02-86318822" },
+      { code: "2112", name: "民安分行", county: "新北市", district: "新莊區", address: "新北市新莊區民安路179號1樓", phone: "02-22068887" },
+      { code: "2123", name: "二重埔分行", county: "新北市", district: "三重區", address: "新北市三重區光復路一段70號2樓及70之1號1、2樓", phone: "02-29959876" },
+      { code: "2167", name: "東蘆洲分行", county: "新北市", district: "蘆洲區", address: "新北市蘆洲區民族路135號", phone: "02-22839300" },
+      { code: "2226", name: "新板特區分行", county: "新北市", district: "板橋區", address: "新北市板橋區縣民大道2段88號1樓、2樓，90號1樓、2樓", phone: "02-29619666" },
+      { code: "2237", name: "三和分行", county: "新北市", district: "三重區", address: "新北市三重區三和路四段119號1-4樓", phone: "02-22863286" },
+      { code: "2259", name: "北蘆洲分行", county: "新北市", district: "蘆洲區", address: "新北市蘆洲區長榮路355號1樓、357號1樓", phone: "02-22881999" },
+      { code: "2260", name: "寶強分行", county: "新北市", district: "新店區", address: "新北市新店區寶強路31號1樓、2樓", phone: "02-29123366" },
+      { code: "3142", name: "重慶分行", county: "新北市", district: "板橋區", address: "新北市板橋區重慶路290號、290之1號", phone: "02-29634567" },
+      { code: "3186", name: "板和分行", county: "新北市", district: "中和區", address: "新北市中和區中正路726號", phone: "02-82261288" },
+      { code: "3278", name: "埔墘分行", county: "新北市", district: "板橋區", address: "新北市板橋區中山路二段409、411號及411之1號2樓", phone: "02-29550666" },
+      { code: "3290", name: "新富分行", county: "新北市", district: "新莊區", address: "新北市新莊區中原路333號1樓、2樓及2樓之3", phone: "02-89916999" },
+      { code: "3603", name: "三峽分行", county: "新北市", district: "三峽區", address: "新北市三峽區大學路113號1~2樓、115號2樓及學成路237號", phone: "02-26724088" },
+      { code: "3614", name: "東林口分行", county: "新北市", district: "林口區", address: "新北市林口區中山路677、679、681號", phone: "02-26019397" },
+
+      // 基隆市 (1)
+      { code: "0381", name: "基隆分行", county: "基隆市", district: "信義區", address: "基隆市信義區信一路150號1至2樓", phone: "02-24221166" },
+
+      // 桃園市 (12)
+      { code: "0129", name: "中壢分行", county: "桃園市", district: "中壢區", address: "桃園市中壢區延平路500號地下層之1、1樓、2樓之2及之3", phone: "03-4223131" },
+      { code: "0277", name: "桃園分行", county: "桃園市", district: "桃園區", address: "桃園市桃園區成功路一段32號1樓、2樓、3樓", phone: "03-3373266" },
+      { code: "0510", name: "南崁分行", county: "桃園市", district: "蘆竹區", address: "桃園市蘆竹區中正路257號1至3樓", phone: "03-3212211" },
+      { code: "0598", name: "中原分行", county: "桃園市", district: "中壢區", address: "桃園市中壢區中北路二段203、205號1~2樓", phone: "03-4662211" },
+      { code: "0853", name: "南桃園分行", county: "桃園市", district: "桃園區", address: "桃園市桃園區中山路845號、845號2樓", phone: "03-3600533" },
+      { code: "0864", name: "北桃園分行", county: "桃園市", district: "桃園區", address: "桃園市桃園區經國路124號、126號、128號1樓", phone: "03-3150566" },
+      { code: "1012", name: "八德分行", county: "桃園市", district: "八德區", address: "桃園市八德區介壽路1段965號1樓、2樓之1、之2", phone: "03-3716565" },
+      { code: "1023", name: "林口分行", county: "桃園市", district: "龜山區", address: "桃園市龜山區復興一路233號", phone: "03-3962777" },
+      { code: "2204", name: "藝文分行", county: "桃園市", district: "桃園區", address: "桃園市桃園區中正路1247號1樓", phone: "03-3567785" },
+      { code: "3175", name: "南中壢分行", county: "桃園市", district: "平鎮區", address: "桃園市平鎮區環南路68號1樓、2樓", phone: "03-4028788" },
+      { code: "3647", name: "青埔分行", county: "桃園市", district: "中壢區", address: "桃園市中壢區青埔路二段111號1~3樓", phone: "03-2871608" },
+
+      // 新竹市 (6)
+      { code: "0299", name: "新竹分行", county: "新竹市", district: "北區", address: "新竹市北區中正路158號地下一樓、1、2樓", phone: "03-5222687" },
+      { code: "0336", name: "東新竹分行", county: "新竹市", district: "東區", address: "新竹市東區建中路32、36號", phone: "03-5749190" },
+      { code: "0875", name: "竹科分行", county: "新竹市", district: "東區", address: "新竹市東區金山街2號1、2樓", phone: "03-5638080" },
+      { code: "2190", name: "寶山分行", county: "新竹市", district: "東區", address: "新竹市東區食品路301、303、305號", phone: "03-5628877" },
+      { code: "3267", name: "光復分行", county: "新竹市", district: "東區", address: "新竹市東區關新路19巷35號", phone: "03-5790678" },
+      { code: "3131", name: "關埔分行", county: "新竹市", district: "東區", address: "新竹市東區埔頂二路81、83、85、87號", phone: "" },
+
+      // 新竹縣 (2)
+      { code: "1034", name: "竹北分行", county: "新竹縣", district: "竹北市", address: "新竹縣竹北市光明六路47號1至2樓、49號1至2樓", phone: "03-6560222" },
+      { code: "0554", name: "六家庄分行", county: "新竹縣", district: "竹北市", address: "新竹縣竹北市文興路二段36號及36號4樓", phone: "03-5506789" },
+
+      // 苗栗縣 (1)
+      { code: "0370", name: "頭份分行", county: "苗栗縣", district: "頭份市", address: "苗栗縣頭份市中華路951號1、2樓", phone: "037-695678" },
+
+      // 臺中市 (12)
+      { code: "0026", name: "台中分行", county: "臺中市", district: "中區", address: "臺中市中區民族路50號、2樓之1、3樓之1", phone: "04-22292161" },
+      { code: "0288", name: "中港分行", county: "臺中市", district: "西區", address: "臺中市西區臺灣大道二段536號1、2樓", phone: "04-23149999" },
+      { code: "0392", name: "豐原分行", county: "臺中市", district: "豐原區", address: "臺中市豐原區中正路545號", phone: "04-25201010" },
+      { code: "0473", name: "文心分行", county: "臺中市", district: "北屯區", address: "臺中市北屯區文心路四段875號1樓", phone: "04-22469988" },
+      { code: "0532", name: "太平分行", county: "臺中市", district: "太平區", address: "臺中市太平區育賢路500號", phone: "04-23958285" },
+      { code: "1045", name: "南屯分行", county: "臺中市", district: "南屯區", address: "臺中市南屯區五權西路二段166、168、170號", phone: "04-24712268" },
+      { code: "1056", name: "大里分行", county: "臺中市", district: "大里區", address: "臺中市大里區國光路二段201號", phone: "04-24073777" },
+      { code: "1067", name: "洲際分行", county: "臺中市", district: "北屯區", address: "臺中市北屯區崇德路三段418號", phone: "04-24229391" },
+      { code: "1159", name: "科博館分行", county: "臺中市", district: "西區", address: "臺中市西區臺灣大道二段239號", phone: "04-23101258" },
+      { code: "1160", name: "西屯分行", county: "臺中市", district: "西屯區", address: "臺中市西屯區臺灣大道四段859號1樓", phone: "04-23551000" },
+      { code: "2156", name: "惠中分行", county: "臺中市", district: "南屯區", address: "臺中市南屯區惠中路三段86、88、90號", phone: "04-23891269" },
+      { code: "3108", name: "市政分行", county: "臺中市", district: "西屯區", address: "臺中市西屯區惠中路一段88號及88號3~6樓", phone: "04-22545333" },
+      { code: "3289", name: "黎明分行", county: "臺中市", district: "西屯區", address: "臺中市西屯區黎明路三段173、175號1~2樓", phone: "04-27082200" },
+
+      // 彰化縣 (2)
+      { code: "0428", name: "彰化分行", county: "彰化縣", district: "彰化市", address: "彰化縣彰化市曉陽路76號", phone: "04-7279933" },
+      { code: "0325", name: "員林分行", county: "彰化縣", district: "員林市", address: "彰化縣員林市中正路372號1、2樓", phone: "04-8368676" },
+
+      // 南投縣 (1)
+      { code: "1078", name: "南投分行", county: "南投縣", district: "南投市", address: "南投縣南投市中山街220號1、2樓", phone: "049-2207711" },
+
+      // 雲林縣 (1)
+      { code: "0462", name: "斗六分行", county: "雲林縣", district: "斗六市", address: "雲林縣斗六市興華街2號1樓、3樓", phone: "05-5360099" },
+
+      // 嘉義市 (2)
+      { code: "0082", name: "嘉義分行", county: "嘉義市", district: "西區", address: "嘉義市西區民生北路241號1、2、3、4樓", phone: "05-2286600" },
+      { code: "CTBC-JX", name: "嘉興分行", county: "嘉義市", district: "西區", address: "嘉義市西區中興路426號", phone: "" },
+
+      // 臺南市 (12)
+      { code: "0059", name: "台南分行", county: "臺南市", district: "中西區", address: "臺南市中西區府前路1段159號1至4樓", phone: "06-2152345" },
+      { code: "0222", name: "西台南分行", county: "臺南市", district: "中西區", address: "臺南市中西區金華路四段212號1樓、2樓", phone: "06-2263636" },
+      { code: "0358", name: "永康分行", county: "臺南市", district: "永康區", address: "臺南市永康區中華路425號1至2樓", phone: "06-2025787" },
+      { code: "0440", name: "中華分行", county: "臺南市", district: "東區", address: "臺南市東區中華東路二段195號1、2樓", phone: "06-3353535" },
+      { code: "1090", name: "仁德分行", county: "臺南市", district: "仁德區", address: "臺南市仁德區仁義里中山路478號", phone: "06-2798099" },
+      { code: "1104", name: "中台南分行", county: "臺南市", district: "中西區", address: "臺南市中西區民生路一段167號1樓、2樓", phone: "06-2412318" },
+      { code: "1115", name: "東台南分行", county: "臺南市", district: "東區", address: "臺南市東區長榮路2段290號1、2、3樓", phone: "06-2085522" },
+      { code: "1137", name: "南台南分行", county: "臺南市", district: "南區", address: "臺南市南區健康路二段236號1、2、3樓", phone: "06-2919999" },
+      { code: "1148", name: "新營分行", county: "臺南市", district: "新營區", address: "臺南市新營區中山路137號1、2樓", phone: "06-6336789" },
+      { code: "3223", name: "佳里分行", county: "臺南市", district: "佳里區", address: "臺南市佳里區中山路410號", phone: "06-7221335" },
+      { code: "3245", name: "鹽行分行", county: "臺南市", district: "永康區", address: "臺南市永康區中正北路111號", phone: "06-2539199" },
+      { code: "3636", name: "善化分行", county: "臺南市", district: "善化區", address: "臺南市善化區中山路133號", phone: "06-5830702" },
+      { code: "CTBC-AP", name: "安平分行", county: "臺南市", district: "安平區", address: "臺南市安平區永華路二段488號1-4樓", phone: "06-3908000" },
+
+      // 高雄市 (15)
+      { code: "0037", name: "高雄分行", county: "高雄市", district: "前金區", address: "高雄市前金區中正四路168號1樓、2樓之1", phone: "07-2318141" },
+      { code: "0118", name: "三民分行", county: "高雄市", district: "三民區", address: "高雄市三民區九如二路366號1樓、2樓", phone: "07-3161155" },
+      { code: "0196", name: "新興分行", county: "高雄市", district: "新興區", address: "高雄市新興區民生一路206號1樓、2樓、地下一樓", phone: "07-2262325" },
+      { code: "0439", name: "東高雄分行", county: "高雄市", district: "苓雅區", address: "高雄市苓雅區青年一路29號1樓", phone: "07-5351885" },
+      { code: "0509", name: "高美館分行", county: "高雄市", district: "鼓山區", address: "高雄市鼓山區明誠四路25號", phone: "07-5500850" },
+      { code: "0565", name: "右昌分行", county: "高雄市", district: "楠梓區", address: "高雄市楠梓區後昌路803之3號", phone: "07-3681699" },
+      { code: "0613", name: "北高雄分行", county: "高雄市", district: "三民區", address: "高雄市三民區明誠二路52號", phone: "07-3461199" },
+      { code: "1171", name: "民族分行", county: "高雄市", district: "新興區", address: "高雄市新興區民族二路97號B1、1樓、2樓、3樓", phone: "07-2386567" },
+      { code: "1182", name: "南高雄分行", county: "高雄市", district: "前鎮區", address: "高雄市前鎮區一心二路21號1樓、2樓", phone: "07-3366768" },
+      { code: "1193", name: "九如分行", county: "高雄市", district: "三民區", address: "高雄市三民區九如一路551號1樓", phone: "07-3805558" },
+      { code: "1229", name: "鳳山分行", county: "高雄市", district: "鳳山區", address: "高雄市鳳山區中山路85之1號1至2樓、85之2號1、2樓", phone: "07-7451199" },
+      { code: "1230", name: "五甲分行", county: "高雄市", district: "鳳山區", address: "高雄市鳳山區五甲二路699號1、2、3樓", phone: "07-8215101" },
+      { code: "1263", name: "青年分行", county: "高雄市", district: "鳳山區", address: "高雄市鳳山區青年路二段315號1樓、2樓", phone: "07-7777668" },
+      { code: "1274", name: "岡山分行", county: "高雄市", district: "岡山區", address: "高雄市岡山區岡山路388號1、2、3樓", phone: "07-6235500" },
+      { code: "3234", name: "博愛分行", county: "高雄市", district: "左營區", address: "高雄市左營區博愛二路88號", phone: "07-5567909" },
+      { code: "3681", name: "左營分行", county: "高雄市", district: "左營區", address: "高雄市左營區孟子路503號", phone: "" },
+      { code: "3784", name: "亞灣分行", county: "高雄市", district: "前鎮區", address: "高雄市前鎮區林森四路189號6樓", phone: "" },
+
+      // 屏東縣 (1)
+      { code: "1207", name: "屏東分行", county: "屏東縣", district: "屏東市", address: "屏東縣屏東市自由路450號1、2樓", phone: "08-7383000" },
+
+      // 宜蘭縣 (2)
+      { code: "0727", name: "宜蘭分行", county: "宜蘭縣", district: "宜蘭市", address: "宜蘭縣宜蘭市中山路二段271號", phone: "03-9351122" },
+      { code: "3164", name: "羅東分行", county: "宜蘭縣", district: "羅東鎮", address: "宜蘭縣羅東鎮興東南路232號", phone: "03-9574320" },
+
+      // 花蓮縣 (2)
+      { code: "3197", name: "花蓮分行", county: "花蓮縣", district: "花蓮市", address: "花蓮縣花蓮市國聯一路167號1、2、7樓", phone: "03-8340566" },
+      { code: "2189", name: "東花蓮分行", county: "花蓮縣", district: "花蓮市", address: "花蓮縣花蓮市公園路1-7號", phone: "03-8351101" },
+
+      // 臺東縣 (1)
+      { code: "1126", name: "台東分行", county: "臺東縣", district: "臺東市", address: "臺東縣臺東市中山路279號1樓、2樓、3樓", phone: "089-339898" }
+    ];
+
+    // All 22 official counties/cities in Taiwan
+    const ALL_COUNTIES = [
+      { name: "臺北市", region: "北北基" },
+      { name: "新北市", region: "北北基" },
+      { name: "基隆市", region: "北北基" },
+      { name: "桃園市", region: "桃竹苗" },
+      { name: "新竹市", region: "桃竹苗" },
+      { name: "新竹縣", region: "桃竹苗" },
+      { name: "苗栗縣", region: "桃竹苗" },
+      { name: "臺中市", region: "中彰投" },
+      { name: "彰化縣", region: "中彰投" },
+      { name: "南投縣", region: "中彰投" },
+      { name: "雲林縣", region: "雲嘉南" },
+      { name: "嘉義市", region: "雲嘉南" },
+      { name: "嘉義縣", region: "雲嘉南" },
+      { name: "臺南市", region: "雲嘉南" },
+      { name: "高雄市", region: "高屏" },
+      { name: "屏東縣", region: "高屏" },
+      { name: "宜蘭縣", region: "宜花東" },
+      { name: "花蓮縣", region: "宜花東" },
+      { name: "臺東縣", region: "宜花東" },
+      { name: "澎湖縣", region: "離島" },
+      { name: "金門縣", region: "離島" },
+      { name: "連江縣", region: "離島" }
+    ];
+
+    const REGIONS = [
+      { key: "ALL", label: "全台", color: "#007c6e" },
+      { key: "北北基", label: "北北基", color: "#059669" },
+      { key: "桃竹苗", label: "桃竹苗", color: "#0d9488" },
+      { key: "中彰投", label: "中彰投", color: "#0284c7" },
+      { key: "雲嘉南", label: "雲嘉南", color: "#d97706" },
+      { key: "高屏", label: "高屏", color: "#e11d48" },
+      { key: "宜花東", label: "宜花東", color: "#7c3aed" },
+      { key: "離島", label: "離島", color: "#64748b" }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      selectedCounty: null,     // string | null
+      selectedDistrict: null,   // string | null
+      selectedBranchCode: null, // string | null
+      selectedRegion: "ALL",
+      searchQuery: "",
+      countiesGeo: null,
+      townsGeo: null,
+      countyCounts: {},
+      projectedBranches: [],
+      currentZoomScale: 1,
+      repairCasesByCode: {}, // { [branchCode]: Array<{ content, dateText, days, status }> }
+      repairStats: { total: 0, green: 0, yellow: 0, red: 0, unmatched: 0 },
+      filterRepairOnly: false
+    };
+
+    // Load saved custom/edited branches from localStorage if available
+    try {
+      const saved = localStorage.getItem("ctbc_custom_branches_v1");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          RAW_BRANCHES.length = 0;
+          parsed.forEach(item => RAW_BRANCHES.push(item));
+        }
+      }
+    } catch (e) {}
+
+    function persistBranches() {
+      try {
+        localStorage.setItem("ctbc_custom_branches_v1", JSON.stringify(RAW_BRANCHES));
+      } catch (e) {}
+    }
+
+    function recomputeCountyCounts() {
+      ALL_COUNTIES.forEach(c => { state.countyCounts[c.name] = 0; });
+      RAW_BRANCHES.forEach(b => {
+        if (state.countyCounts[b.county] !== undefined) {
+          state.countyCounts[b.county] += 1;
+        }
+      });
+    }
+    recomputeCountyCounts();
+
+    // =========================================================================
+    // 3. D3 MAP SETUP & RENDERING
+    // =========================================================================
+    let svg, gRoot, gCounties, gTowns, gLabels, gPins, projection, pathGenerator, zoomBehavior;
+    let mapWidth = 600, mapHeight = 500;
+
+    function getCountyColor(count) {
+      return "#d9f2ee";
+    }
+
+    function normalizeName(str) {
+      return (str || "").replace(/台/g, "臺");
+    }
+
+    function initMapDimensions() {
+      const container = document.getElementById("mapContainer");
+      const rect = container.getBoundingClientRect();
+      mapWidth = Math.max(320, rect.width || 360);
+      mapHeight = Math.max(340, rect.height || 420);
+    }
+
+    async function loadTopoJSON() {
+      const urls = [
+        "https://cdn.jsdelivr.net/npm/taiwan-atlas/towns-10t.json",
+        "https://unpkg.com/taiwan-atlas/towns-10t.json"
+      ];
+      for (const url of urls) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) return await res.json();
+        } catch (err) {
+          console.warn("TopoJSON fetch failed for", url, err);
+        }
+      }
+      return null;
+    }
+
+    // Interactive LINE TODAY-style Tile/Block Map Fallback when offline
+    const COUNTY_GRID = [
+      { name: "連江縣", col: 0, row: 0 }, { name: "基隆市", col: 4, row: 0 },
+      { name: "金門縣", col: 0, row: 1 }, { name: "臺北市", col: 3, row: 1 }, { name: "新北市", col: 4, row: 1 },
+      { name: "桃園市", col: 2, row: 2 }, { name: "新竹市", col: 1, row: 2 }, { name: "新竹縣", col: 3, row: 2 }, { name: "宜蘭縣", col: 4, row: 2 },
+      { name: "苗栗縣", col: 2, row: 3 }, { name: "臺中市", col: 2, row: 4 }, { name: "花蓮縣", col: 4, row: 4 },
+      { name: "彰化縣", col: 1, row: 5 }, { name: "南投縣", col: 3, row: 5 },
+      { name: "澎湖縣", col: 0, row: 6 }, { name: "雲林縣", col: 1, row: 6 }, { name: "嘉義市", col: 2, row: 6 }, { name: "嘉義縣", col: 3, row: 6 }, { name: "臺東縣", col: 4, row: 6 },
+      { name: "臺南市", col: 1, row: 7 }, { name: "高雄市", col: 2, row: 7 }, { name: "屏東縣", col: 2, row: 8 }
+    ];
+
+    function renderFallbackGridMap() {
+      initMapDimensions();
+      const svgEl = d3.select("#taiwanSvg").attr("viewBox", `0 0 ${mapWidth} ${mapHeight}`);
+      svgEl.selectAll("*").remove();
+
+      if (!state.selectedCounty) {
+        const cols = 5, rows = 9;
+        const pad = 16;
+        const cellW = Math.min(74, (mapWidth - pad * 2) / cols);
+        const cellH = Math.min(44, (mapHeight - pad * 2) / rows);
+        const offsetX = (mapWidth - cols * cellW) / 2;
+        const offsetY = (mapHeight - rows * cellH) / 2;
+
+        const g = svgEl.append("g");
+        const cells = g.selectAll("g.grid-cell")
+          .data(COUNTY_GRID)
+          .join("g")
+          .attr("class", "grid-cell")
+          .style("cursor", "pointer")
+          .attr("transform", d => `translate(${offsetX + d.col * cellW + 3}, ${offsetY + d.row * cellH + 3})`)
+          .on("click", (e, d) => selectCounty(d.name));
+
+        cells.append("rect")
+          .attr("width", cellW - 6)
+          .attr("height", cellH - 6)
+          .attr("rx", 8)
+          .attr("fill", "#d9f2ee")
+          .attr("stroke", "#007c6e")
+          .attr("stroke-width", 1.8)
+          .attr("opacity", d => {
+            if (state.filterRepairOnly && getCountyRepairStats(d.name).total === 0) return 0.25;
+            if (state.selectedRegion === "ALL") return 1;
+            const info = ALL_COUNTIES.find(c => c.name === d.name);
+            return info && info.region === state.selectedRegion ? 1 : 0.25;
+          });
+
+        cells.append("text")
+          .attr("x", (cellW - 6) / 2)
+          .attr("y", (cellH - 6) / 2 - 5)
+          .attr("text-anchor", "middle")
+          .attr("font-size", "11px")
+          .attr("font-weight", "800")
+          .attr("fill", "#064e3b")
+          .text(d => d.name.replace(/[縣市]/, ""));
+
+        cells.append("text")
+          .attr("x", (cellW - 6) / 2)
+          .attr("y", (cellH - 6) / 2 + 10)
+          .attr("text-anchor", "middle")
+          .attr("font-size", "10px")
+          .attr("font-weight", "700")
+          .attr("fill", "#007c6e")
+          .text(d => state.filterRepairOnly
+            ? `${getCountyRepairStats(d.name).total}件`
+            : `${state.countyCounts[d.name] || 0}家`);
+      } else {
+        // Zoomed regional district blocks with branch pins
+        const branches = getFilteredBranches();
+        const districts = [...new Set(RAW_BRANCHES.filter(b => b.county === state.selectedCounty).map(b => b.district))];
+        const cols = Math.max(1, Math.min(3, Math.ceil(Math.sqrt(districts.length))));
+        const rows = Math.max(1, Math.ceil(districts.length / cols));
+        const pad = 20;
+        const cellW = (mapWidth - pad * 2) / cols;
+        const cellH = Math.min(130, (mapHeight - pad * 2) / rows);
+        const offsetY = Math.max(pad, (mapHeight - rows * cellH) / 2);
+
+        const g = svgEl.append("g");
+        districts.forEach((dist, idx) => {
+          const c = idx % cols;
+          const r = Math.floor(idx / cols);
+          const x = pad + c * cellW + 4;
+          const y = offsetY + r * cellH + 4;
+          const w = cellW - 8;
+          const h = cellH - 8;
+          const isDistActive = state.selectedDistrict === dist;
+
+          const dg = g.append("g").style("cursor", "pointer").on("click", () => {
+            state.selectedDistrict = state.selectedDistrict === dist ? null : dist;
+            renderFallbackGridMap();
+            renderPanel();
+          });
+
+          dg.append("rect")
+            .attr("x", x).attr("y", y).attr("width", w).attr("height", h).attr("rx", 12)
+            .attr("fill", isDistActive ? "#b2ebe2" : "#e6f7f4")
+            .attr("stroke", "#007c6e").attr("stroke-width", isDistActive ? 2.4 : 1.6);
+
+          dg.append("text")
+            .attr("x", x + 10).attr("y", y + 18)
+            .attr("font-size", "11px").attr("font-weight", "800").attr("fill", "#0f766e")
+            .text(dist);
+
+          const distBranches = branches.filter(b => b.district === dist);
+          distBranches.forEach((b, bIdx) => {
+            const globalIdx = branches.findIndex(x => x.code === b.code) + 1;
+            const px = x + 18 + (bIdx % 5) * 26;
+            const py = y + 38 + Math.floor(bIdx / 5) * 26;
+            const isSel = state.selectedBranchCode === b.code;
+            const pg = dg.append("g").style("cursor", "pointer").on("click", (ev) => {
+              ev.stopPropagation();
+              selectBranch(b.code, true);
+            });
+            pg.append("circle").attr("cx", px).attr("cy", py).attr("r", isSel ? 11 : 9.5)
+              .attr("fill", isSel ? "#111827" : (getWorstRepairHex(b.code) || "#007c6e")).attr("stroke", "#fff").attr("stroke-width", 2);
+            pg.append("text").attr("x", px).attr("y", py).attr("text-anchor", "middle").attr("dominant-baseline", "central")
+              .attr("fill", "#fff").attr("font-size", "9px").attr("font-weight", "800").text(globalIdx);
+          });
+        });
+      }
+    }
+
+    function computeBranchCoordinates() {
+      if (!state.townsGeo || !projection) return;
+      // Group towns by COUNTYNAME + TOWNNAME
+      const townLookup = {};
+      state.townsGeo.features.forEach(f => {
+        const cName = normalizeName(f.properties.COUNTYNAME);
+        const tName = normalizeName(f.properties.TOWNNAME);
+        townLookup[`${cName}|${tName}`] = f;
+      });
+
+      // Fallback county lookup
+      const countyLookup = {};
+      state.countiesGeo.features.forEach(f => {
+        countyLookup[normalizeName(f.properties.COUNTYNAME)] = f;
+      });
+
+      // Group branches by county+district to apply clean non-overlapping spiral offset
+      const grouped = {};
+      RAW_BRANCHES.forEach(b => {
+        const key = `${b.county}|${b.district}`;
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(b);
+      });
+
+      state.projectedBranches = [];
+      Object.entries(grouped).forEach(([key, list]) => {
+        const [cName, tName] = key.split("|");
+        const feature = townLookup[key] || countyLookup[cName];
+        if (!feature) return;
+
+        const centroidGeo = d3.geoCentroid(feature);
+        const centerPx = projection(centroidGeo);
+        if (!centerPx || isNaN(centerPx[0]) || isNaN(centerPx[1])) return;
+
+        // Compute district bounding box size in projected px to keep offsets inside district
+        const bounds = pathGenerator.bounds(feature);
+        const bw = Math.max(6, bounds[1][0] - bounds[0][0]);
+        const bh = Math.max(6, bounds[1][1] - bounds[0][1]);
+        const maxRadius = Math.min(bw, bh) * 0.36;
+
+        list.forEach((branch, idx) => {
+          let x = centerPx[0];
+          let y = centerPx[1];
+          if (list.length > 1) {
+            const angle = idx * 2.39996; // Golden angle for even spread
+            const r = Math.min(maxRadius, 2.2 * Math.sqrt(idx + 0.5));
+            x += Math.cos(angle) * r;
+            y += Math.sin(angle) * r;
+          }
+          state.projectedBranches.push({
+            ...branch,
+            px: x,
+            py: y
+          });
+        });
+      });
+    }
+
+    function renderMap() {
+      if (!state.countiesGeo) return;
+      initMapDimensions();
+
+      svg = d3.select("#taiwanSvg")
+        .attr("viewBox", `0 0 ${mapWidth} ${mapHeight}`);
+
+      svg.selectAll("*").remove();
+
+      projection = d3.geoMercator().fitExtent(
+        [[18, 18], [mapWidth - 18, mapHeight - 18]],
+        state.countiesGeo
+      );
+      pathGenerator = d3.geoPath().projection(projection);
+
+      gRoot = svg.append("g");
+      gCounties = gRoot.append("g").attr("class", "counties-layer");
+      gTowns = gRoot.append("g").attr("class", "towns-layer");
+      gLabels = gRoot.append("g").attr("class", "labels-layer");
+      gPins = gRoot.append("g").attr("class", "pins-layer");
+
+      zoomBehavior = d3.zoom()
+        .scaleExtent([1, 28])
+        .on("zoom", (event) => {
+          state.currentZoomScale = event.transform.k;
+          gRoot.attr("transform", event.transform);
+          // Scale pin radii and stroke widths inversely with zoom so they stay crisp
+          const invLinear = 1 / event.transform.k;
+          gCounties.selectAll("path").attr("stroke-width", (state.selectedCounty ? 2.4 : 1.6) * invLinear);
+          gTowns.selectAll("path").attr("stroke-width", 1.4 * invLinear);
+          gLabels.selectAll("text")
+            .style("font-size", `${10 * invLinear}px`)
+            .style("stroke-width", `${2.5 * invLinear}px`);
+          gPins.selectAll(".branch-pin").each(function() {
+            const d = d3.select(this);
+            const x = d.attr("data-x");
+            const y = d.attr("data-y");
+            d.attr("transform", `translate(${x}, ${y}) scale(${invLinear})`);
+          });
+        });
+
+      svg.call(zoomBehavior);
+
+      // Draw Counties
+      gCounties.selectAll("path")
+        .data(state.countiesGeo.features)
+        .join("path")
+        .attr("class", "county-path")
+        .attr("d", pathGenerator)
+        .attr("fill", d => {
+          const cName = normalizeName(d.properties.COUNTYNAME);
+          return getCountyColor(state.countyCounts[cName] || 0);
+        })
+        .attr("stroke", "#007c6e")
+        .attr("stroke-width", 1.6)
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          const cName = normalizeName(d.properties.COUNTYNAME);
+          selectCounty(cName);
+        });
+
+      computeBranchCoordinates();
+      updateMapVisualState(false);
+    }
+
+    function updateMapVisualState(animate = true) {
+      if (!state.countiesGeo) { renderFallbackGridMap(); return; }
+      if (!svg) return;
+
+      const selected = state.selectedCounty;
+      const dur = animate ? 520 : 0;
+
+      // Update County fills & opacity
+      gCounties.selectAll("path")
+        .transition()
+        .duration(250)
+        .attr("opacity", d => {
+          const cName = normalizeName(d.properties.COUNTYNAME);
+          if (selected) return cName === selected ? 1 : 0.18;
+          if (state.filterRepairOnly && getCountyRepairStats(cName).total === 0) {
+            return 0.25;
+          }
+          if (state.selectedRegion !== "ALL") {
+            const info = ALL_COUNTIES.find(c => c.name === cName);
+            return info && info.region === state.selectedRegion ? 1 : 0.25;
+          }
+          return 1;
+        })
+        .attr("fill", d => {
+          const cName = normalizeName(d.properties.COUNTYNAME);
+          if (selected && cName === selected) return "#e6f7f4";
+          return getCountyColor(state.countyCounts[cName] || 0);
+        })
+        .attr("stroke", d => {
+          const cName = normalizeName(d.properties.COUNTYNAME);
+          return (selected && cName === selected) ? "#005c51" : "#007c6e";
+        })
+        .attr("stroke-width", d => {
+          const cName = normalizeName(d.properties.COUNTYNAME);
+          const inv = 1 / (state.currentZoomScale || 1);
+          return ((selected && cName === selected) ? 2.4 : 1.6) * inv;
+        });
+
+      // Render Townships when a county is selected
+      gTowns.selectAll("*").remove();
+      gLabels.selectAll("*").remove();
+
+      if (selected && state.townsGeo) {
+        const countyTowns = state.townsGeo.features.filter(
+          f => normalizeName(f.properties.COUNTYNAME) === selected
+        );
+
+        gTowns.selectAll("path")
+          .data(countyTowns)
+          .join("path")
+          .attr("class", "town-path")
+          .attr("d", pathGenerator)
+          .attr("fill", d => {
+            const tName = normalizeName(d.properties.TOWNNAME);
+            if (state.selectedDistrict && tName === state.selectedDistrict) {
+              return "#b2ebe2";
+            }
+            return "#e6f7f4";
+          })
+          .attr("stroke", "#007c6e")
+          .attr("stroke-opacity", 0.85)
+          .attr("stroke-width", 1.4 / state.currentZoomScale)
+          .style("cursor", "pointer")
+          .on("click", (event, d) => {
+            event.stopPropagation();
+            const tName = normalizeName(d.properties.TOWNNAME);
+            state.selectedDistrict = state.selectedDistrict === tName ? null : tName;
+            updateMapVisualState(false);
+            renderPanel();
+          });
+
+        // Compute target zoom scale first so labels size cleanly without overlap
+        const countyFeature = state.countiesGeo.features.find(
+          f => normalizeName(f.properties.COUNTYNAME) === selected
+        );
+        let targetScale = 1;
+        let targetTransform = d3.zoomIdentity;
+        if (countyFeature) {
+          const [[x0, y0], [x1, y1]] = pathGenerator.bounds(countyFeature);
+          const dx = x1 - x0;
+          const dy = y1 - y0;
+          const x = (x0 + x1) / 2;
+          const y = (y0 + y1) / 2;
+          targetScale = Math.min(22, 0.82 / Math.max(dx / mapWidth, dy / mapHeight));
+          const translate = [mapWidth / 2 - targetScale * x, mapHeight / 2 - targetScale * y];
+          targetTransform = d3.zoomIdentity.translate(translate[0], translate[1]).scale(targetScale);
+        }
+
+        // Township labels (only show for polygons wide enough on screen to avoid crowding)
+        const invT = 1 / targetScale;
+        gLabels.selectAll("text")
+          .data(countyTowns.filter(d => {
+            const b = pathGenerator.bounds(d);
+            return (b[1][0] - b[0][0]) * targetScale >= 22;
+          }))
+          .join("text")
+          .attr("x", d => pathGenerator.centroid(d)[0])
+          .attr("y", d => pathGenerator.centroid(d)[1])
+          .attr("text-anchor", "middle")
+          .attr("dominant-baseline", "central")
+          .attr("fill", "#0f766e")
+          .attr("opacity", 0.85)
+          .attr("font-weight", "700")
+          .attr("pointer-events", "none")
+          .style("font-size", `${10 * invT}px`)
+          .style("paint-order", "stroke")
+          .style("stroke", "rgba(255,255,255,0.9)")
+          .style("stroke-width", `${2.5 * invT}px`)
+          .style("stroke-linejoin", "round")
+          .text(d => normalizeName(d.properties.TOWNNAME));
+
+        if (countyFeature) {
+          svg.transition()
+            .duration(dur)
+            .call(zoomBehavior.transform, targetTransform);
+        }
+      } else {
+        // Overview: show county branch counts OR repair case counts
+        const majorCounties = state.countiesGeo.features.filter(d => {
+          const cName = normalizeName(d.properties.COUNTYNAME);
+          if (state.filterRepairOnly) return getCountyRepairStats(cName).total > 0;
+          return (state.countyCounts[cName] || 0) > 0;
+        });
+
+        gLabels.selectAll("text")
+          .data(majorCounties)
+          .join("text")
+          .attr("x", d => pathGenerator.centroid(d)[0])
+          .attr("y", d => pathGenerator.centroid(d)[1])
+          .attr("text-anchor", "middle")
+          .attr("dominant-baseline", "central")
+          .attr("fill", "#064e3b")
+          .style("paint-order", "stroke")
+          .style("stroke", "rgba(255,255,255,0.9)")
+          .style("stroke-width", "2.2px")
+          .style("stroke-linejoin", "round")
+          .attr("font-weight", "800")
+          .attr("pointer-events", "none")
+          .style("font-size", "9px")
+          .text(d => {
+            const cName = normalizeName(d.properties.COUNTYNAME);
+            const cnt = state.filterRepairOnly
+              ? getCountyRepairStats(cName).total
+              : (state.countyCounts[cName] || 0);
+            return `${cName.replace(/[縣市]/, "")} ${cnt}`;
+          });
+
+        svg.transition()
+          .duration(dur)
+          .call(zoomBehavior.transform, d3.zoomIdentity);
+      }
+
+      renderBranchPins();
+    }
+
+    function renderBranchPins() {
+      if (!state.countiesGeo) { renderFallbackGridMap(); return; }
+      if (!gPins) return;
+      gPins.selectAll("*").remove();
+
+      if (!state.selectedCounty) return;
+
+      const visibleBranches = getFilteredBranches();
+      const invLinear = 1 / (state.currentZoomScale || 1);
+
+      const pins = gPins.selectAll("g.branch-pin")
+        .data(visibleBranches, d => d.code)
+        .join("g")
+        .attr("class", "branch-pin")
+        .attr("data-x", d => d.px)
+        .attr("data-y", d => d.py)
+        .attr("transform", d => `translate(${d.px}, ${d.py}) scale(${invLinear})`)
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          selectBranch(d.code, true);
+        });
+
+      // Pulse ring for selected branch
+      pins.filter(d => d.code === state.selectedBranchCode)
+        .append("circle")
+        .attr("class", "pin-pulse")
+        .attr("r", 13)
+        .attr("fill", "#ef4444");
+
+      // Pin circle
+      pins.append("circle")
+        .attr("class", "pin-bg")
+        .attr("r", d => d.code === state.selectedBranchCode ? 12 : 9.5)
+        .attr("fill", d => {
+          if (d.code === state.selectedBranchCode) return "#111827";
+          const rHex = getWorstRepairHex(d.code);
+          return rHex || "#007c6e";
+        })
+        .attr("stroke", "#ffffff")
+        .attr("stroke-width", 2);
+
+      // Pin number
+      pins.append("text")
+        .attr("text-anchor", "middle")
+        .attr("dominant-baseline", "central")
+        .attr("fill", "#ffffff")
+        .attr("font-size", "9px")
+        .attr("font-weight", "800")
+        .text((d, i) => i + 1);
+    }
+
+    // =========================================================================
+    // 4. FILTERING & UI RENDERING
+    // =========================================================================
+    function getFilteredBranches() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.projectedBranches.length > 0
+        ? state.projectedBranches.filter(b => matchesFilter(b, q))
+        : RAW_BRANCHES.filter(b => matchesFilter(b, q));
+    }
+
+    function getRepairStatus(days) {
+      if (days <= 1.5) return { level: "green", dotClass: "bg-green-500", badgeClass: "bg-green-50 text-green-700 border-green-200", hex: "#22c55e", label: "1.5天內" };
+      if (days <= 3) return { level: "yellow", dotClass: "bg-yellow-500", badgeClass: "bg-yellow-50 text-yellow-800 border-yellow-200", hex: "#eab308", label: "1.5~3天" };
+      return { level: "red", dotClass: "bg-red-500", badgeClass: "bg-red-50 text-red-700 border-red-200", hex: "#ef4444", label: "3天以上" };
+    }
+
+    function getCountyRepairStats(countyName) {
+      let total = 0, green = 0, yellow = 0, red = 0;
+      RAW_BRANCHES.forEach(b => {
+        if (b.county !== countyName) return;
+        const list = state.repairCasesByCode[b.code];
+        if (!list) return;
+        list.forEach(item => {
+          total += 1;
+          if (item.status.level === "green") green += 1;
+          else if (item.status.level === "yellow") yellow += 1;
+          else red += 1;
+        });
+      });
+      return { total, green, yellow, red };
+    }
+
+    function getWorstRepairHex(code) {
+      const list = state.repairCasesByCode[code];
+      if (!list || list.length === 0) return null;
+      if (list.some(r => r.status.level === "red")) return "#ef4444";
+      if (list.some(r => r.status.level === "yellow")) return "#eab308";
+      return "#22c55e";
+    }
+
+    function parseExcelDateValue(val) {
+      if (val instanceof Date && !isNaN(val.getTime())) return val;
+      if (typeof val === "number" && val > 25000 && val < 80000) {
+        // Excel serial date
+        const utcDays = Math.floor(val - 25569);
+        const frac = val - Math.floor(val);
+        return new Date(utcDays * 86400000 + Math.round(frac * 86400000));
+      }
+      const s = String(val || "").trim();
+      if (!s) return null;
+      // ROC date e.g. 115/11/27 or 115-11-27
+      const rocMatch = s.match(/^(\d{2,3})[\/\-](\d{1,2})[\/\-](\d{1,2})(.*)$/);
+      if (rocMatch) {
+        const y = parseInt(rocMatch[1], 10) + 1911;
+        const m = rocMatch[2].padStart(2, "0");
+        const d = rocMatch[3].padStart(2, "0");
+        const parsed = new Date(`${y}-${m}-${d}${rocMatch[4] || ""}`);
+        if (!isNaN(parsed.getTime())) return parsed;
+      }
+      const parsed = new Date(s.replace(/\//g, "-"));
+      return isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    function matchBranchFromRow(branchVal, codeVal) {
+      const codeStr = String(codeVal || "").trim().replace(/^822/, "").padStart(4, "0");
+      if (codeVal && codeStr) {
+        const byCode = RAW_BRANCHES.find(b => b.code === codeStr);
+        if (byCode) return byCode;
+      }
+      const rawName = String(branchVal || "").trim()
+        .replace(/中國信託(商業)?銀行/g, "")
+        .replace(/[\(（].*?[\)）]/g, "")
+        .trim();
+      if (!rawName) return null;
+      return RAW_BRANCHES.find(b => {
+        const cleanB = b.name.replace(/[\(（].*?[\)）]/g, "");
+        return cleanB === rawName || cleanB === `${rawName}分行` || cleanB.replace(/分行$/, "") === rawName;
+      }) || null;
+    }
+
+    function processRepairRows(rows) {
+      if (!rows || rows.length === 0) {
+        showToast("Excel 檔案中沒有資料列");
+        return;
+      }
+      const keys = Object.keys(rows[0]);
+      const branchKey = keys.find(k => /分行|分店|據點|單位|branch/i.test(k)) || keys[0];
+      const codeKey = keys.find(k => /代碼|行號|代號|code/i.test(k));
+      const contentKey = keys.find(k => /報修|案件|內容|項目|事由|問題|描述|設備|摘要|備註|item|content|desc/i.test(k)) || keys[1] || keys[0];
+      const dateKey = keys.find(k => /報修時間|報修日期|申請日期|建單|日期|時間|date|time/i.test(k));
+      const daysKey = keys.find(k => /天數|經過天|處理天|days/i.test(k));
+
+      const grouped = {};
+      let total = 0, green = 0, yellow = 0, red = 0, unmatched = 0;
+      const now = Date.now();
+
+      rows.forEach(row => {
+        const branch = matchBranchFromRow(row[branchKey], codeKey ? row[codeKey] : "");
+        if (!branch) {
+          if (String(row[branchKey] || "").trim()) unmatched += 1;
+          return;
+        }
+        const content = String(row[contentKey] || "").trim() || "未填寫報修內容";
+        let days = 0;
+        let dateText = "";
+
+        if (daysKey && row[daysKey] !== "" && !isNaN(parseFloat(row[daysKey]))) {
+          days = Math.max(0, parseFloat(row[daysKey]));
+          dateText = `${days.toFixed(1)} 天`;
+        } else if (dateKey && row[dateKey] !== "") {
+          const dt = parseExcelDateValue(row[dateKey]);
+          if (dt) {
+            days = Math.max(0, (now - dt.getTime()) / 86400000);
+            dateText = `${dt.getFullYear()}/${String(dt.getMonth() + 1).padStart(2, "0")}/${String(dt.getDate()).padStart(2, "0")}`;
+          } else {
+            dateText = String(row[dateKey]);
+          }
+        }
+
+        const status = getRepairStatus(days);
+        if (status.level === "green") green += 1;
+        else if (status.level === "yellow") yellow += 1;
+        else red += 1;
+        total += 1;
+
+        if (!grouped[branch.code]) grouped[branch.code] = [];
+        grouped[branch.code].push({ content, dateText, days, status });
+      });
+
+      // Sort each branch's repairs in Green -> Yellow -> Red order (ascending days)
+      Object.values(grouped).forEach(list => list.sort((a, b) => a.days - b.days));
+
+      state.repairCasesByCode = grouped;
+      state.repairStats = { total, green, yellow, red, unmatched };
+      updateRepairSummaryUI();
+      renderBranchPins();
+      renderPanel();
+      if (state.selectedBranchCode) {
+        const b = RAW_BRANCHES.find(x => x.code === state.selectedBranchCode);
+        if (b) showCallout(b);
+      }
+      showToast(`已匯入 ${total} 筆報修案件`);
+    }
+
+    function updateRepairSummaryUI() {
+      const bar = document.getElementById("repairSummaryBar");
+      const { total, green, yellow, red, unmatched } = state.repairStats;
+      if (total === 0 && unmatched === 0) {
+        bar.classList.add("hidden");
+        bar.classList.remove("flex");
+        return;
+      }
+      bar.classList.remove("hidden");
+      bar.classList.add("flex");
+      document.getElementById("repairTotalCount").textContent = total;
+      document.getElementById("repairGreenCount").textContent = green;
+      document.getElementById("repairYellowCount").textContent = yellow;
+      document.getElementById("repairRedCount").textContent = red;
+
+      const unmatchedEl = document.getElementById("repairUnmatchedNote");
+      if (unmatched > 0) {
+        unmatchedEl.textContent = `(另有 ${unmatched} 筆未比對到分行)`;
+        unmatchedEl.classList.remove("hidden");
+      } else {
+        unmatchedEl.classList.add("hidden");
+      }
+
+      const toggleBtn = document.getElementById("btnToggleRepairOnly");
+      toggleBtn.className = state.filterRepairOnly
+        ? "px-2.5 py-1 rounded-lg border border-[#007c6e] bg-[#007c6e] text-white font-bold transition"
+        : "px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-gray-700 font-bold hover:bg-gray-50 transition";
+    }
+
+    let repairTableLevelFilter = "ALL";
+
+    function renderRepairTableModal() {
+      const body = document.getElementById("repairTableBody");
+      const subtitle = document.getElementById("repairTableSubtitle");
+
+      // Collect all repair rows across branches
+      const allRows = [];
+      RAW_BRANCHES.forEach(b => {
+        const list = state.repairCasesByCode[b.code];
+        if (!list) return;
+        list.forEach(item => {
+          allRows.push({
+            code: b.code,
+            name: b.name,
+            county: b.county,
+            district: b.district,
+            content: item.content,
+            dateText: item.dateText,
+            days: item.days,
+            status: item.status
+          });
+        });
+      });
+
+      // Sort Green -> Yellow -> Red (ascending days)
+      allRows.sort((a, b) => a.days - b.days);
+
+      const filtered = repairTableLevelFilter === "ALL"
+        ? allRows
+        : allRows.filter(r => r.status.level === repairTableLevelFilter);
+
+      if (allRows.length === 0) {
+        subtitle.textContent = "尚未匯入 Excel 報修資料";
+        body.innerHTML = `
+          <div class="py-12 text-center space-y-3">
+            <p class="text-sm font-bold text-gray-700">目前尚未匯入任何報修案件</p>
+            <p class="text-xs text-gray-500">請點擊上方「匯入報修」上傳 .xlsx / .xls / .csv 檔案，即可在此預覽完整報修表格。</p>
+            <button id="btnModalUploadTrigger" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#007c6e] hover:bg-[#005c51] text-white text-xs font-bold transition">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+              <span>立即匯入報修 Excel</span>
+            </button>
+          </div>
+        `;
+        lucide.createIcons();
+        const trigger = document.getElementById("btnModalUploadTrigger");
+        if (trigger) {
+          trigger.addEventListener("click", () => {
+            document.getElementById("repairTableModal").classList.add("hidden");
+            document.getElementById("excelFileInput").click();
+          });
+        }
+        return;
+      }
+
+      subtitle.textContent = `共 ${filtered.length} / ${allRows.length} 筆案件（綠 → 黃 → 紅排序），點擊列可定位分行`;
+      body.innerHTML = `
+        <div class="overflow-x-auto border border-gray-200 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-100 text-gray-700 border-b border-gray-200">
+                <th class="py-2 px-2.5 font-extrabold whitespace-nowrap">狀態</th>
+                <th class="py-2 px-2.5 font-extrabold whitespace-nowrap">分行</th>
+                <th class="py-2 px-2.5 font-extrabold">報修內容</th>
+                <th class="py-2 px-2.5 font-extrabold whitespace-nowrap">時間 / 天數</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              ${filtered.map(r => `
+                <tr data-branch="${r.code}" class="rt-row hover:bg-emerald-50/60 active:bg-emerald-100/60 cursor-pointer transition">
+                  <td class="py-2.5 px-2.5 whitespace-nowrap">
+                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-bold ${r.status.badgeClass}">
+                      <span class="w-2 h-2 rounded-full ${r.status.dotClass}"></span>
+                      ${r.days.toFixed(1)}天
+                    </span>
+                  </td>
+                  <td class="py-2.5 px-2.5 whitespace-nowrap">
+                    <div class="font-extrabold text-gray-900">${escapeHtml(r.name)}</div>
+                    <div class="text-[10px] text-gray-500">${escapeHtml(r.county)} ${escapeHtml(r.district)}</div>
+                  </td>
+                  <td class="py-2.5 px-2.5 text-gray-800 font-medium min-w-[160px]">${escapeHtml(r.content)}</td>
+                  <td class="py-2.5 px-2.5 whitespace-nowrap text-gray-500">${escapeHtml(r.dateText || "-")}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function matchesFilter(b, q) {
+      if (state.filterRepairOnly && !(state.repairCasesByCode[b.code] && state.repairCasesByCode[b.code].length > 0)) return false;
+      if (state.selectedCounty && b.county !== state.selectedCounty) return false;
+      if (state.selectedDistrict && b.district !== state.selectedDistrict) return false;
+      if (!state.selectedCounty && state.selectedRegion !== "ALL") {
+        const info = ALL_COUNTIES.find(c => c.name === b.county);
+        if (!info || info.region !== state.selectedRegion) return false;
+      }
+      if (q) {
+        const hay = `${b.name} ${b.code} ${b.county} ${b.district} ${b.address}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }
+
+    function renderHeaderStats() {
+      document.getElementById("totalBranchBadge").textContent = RAW_BRANCHES.length;
+
+      // Stacked bar by region
+      const regionCounts = {};
+      REGIONS.filter(r => r.key !== "ALL").forEach(r => { regionCounts[r.key] = 0; });
+      RAW_BRANCHES.forEach(b => {
+        const info = ALL_COUNTIES.find(c => c.name === b.county);
+        if (info && regionCounts[info.region] !== undefined) {
+          regionCounts[info.region] += 1;
+        }
+      });
+
+      const bar = document.getElementById("regionStackedBar");
+      bar.innerHTML = REGIONS.filter(r => r.key !== "ALL" && regionCounts[r.key] > 0).map(r => {
+        const pct = (regionCounts[r.key] / RAW_BRANCHES.length) * 100;
+        return `<div style="width:${pct.toFixed(1)}%; background:${r.color}" title="${r.label}: ${regionCounts[r.key]}家"></div>`;
+      }).join("");
+
+      const chips = document.getElementById("regionChips");
+      chips.innerHTML = REGIONS.map(r => {
+        const active = state.selectedRegion === r.key && !state.selectedCounty;
+        const cnt = r.key === "ALL" ? RAW_BRANCHES.length : (regionCounts[r.key] || 0);
+        return `
+          <button
+            type="button"
+            data-region="${r.key}"
+            class="region-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border transition flex items-center gap-1.5 ${
+              active
+                ? "bg-[#007c6e] text-white border-[#007c6e] shadow-xs"
+                : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+            }"
+          >
+            ${r.key !== "ALL" ? `<span class="w-2 h-2 rounded-full" style="background:${active ? '#fff' : r.color}"></span>` : ""}
+            <span>${r.label}</span>
+            <span class="${active ? 'text-emerald-100' : 'text-gray-400'}">${cnt}</span>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function renderPanel() {
+      const panelTitle = document.getElementById("panelTitle");
+      const panelSubtitle = document.getElementById("panelSubtitle");
+      const panelBadge = document.getElementById("panelCountBadge");
+      const districtBar = document.getElementById("districtFilterBar");
+      const panelList = document.getElementById("panelList");
+      const btnMapBack = document.getElementById("btnMapBack");
+      const mapBreadcrumb = document.getElementById("mapBreadcrumb");
+      const mapSubHint = document.getElementById("mapSubHint");
+      const mapLegend = document.getElementById("mapLegend");
+
+      const q = state.searchQuery.trim();
+
+      // Case 1: County Selected -> Show zoomed regional branch pins + address list
+      if (state.selectedCounty) {
+        btnMapBack.classList.remove("hidden");
+        btnMapBack.classList.add("inline-flex");
+        mapLegend.classList.add("hidden");
+
+        const countyBranches = RAW_BRANCHES.filter(b => b.county === state.selectedCounty);
+        const filtered = getFilteredBranches();
+
+        mapBreadcrumb.textContent = `${state.selectedCounty} 區域放大地圖`;
+        mapSubHint.textContent = `已標註 ${filtered.length} 處分行位置，點擊圖釘可對照地址`;
+
+        panelTitle.textContent = `${state.selectedCounty} 分行地址對照`;
+        panelSubtitle.textContent = state.selectedDistrict
+          ? `篩選：${state.selectedDistrict}（點此區或地圖圖釘連動）`
+          : `點擊下方分行可於地圖同步標示位置`;
+        panelBadge.textContent = `${filtered.length} / ${countyBranches.length} 家`;
+
+        // District filter pills
+        const districts = [...new Set(countyBranches.map(b => b.district))];
+        if (districts.length > 1) {
+          districtBar.classList.remove("hidden");
+          districtBar.classList.add("flex");
+          districtBar.innerHTML = [
+            `<button type="button" data-district="" class="dist-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border ${!state.selectedDistrict ? 'bg-[#007c6e] text-white border-[#007c6e]' : 'bg-white text-gray-700 border-gray-200'}">全部 (${countyBranches.length})</button>`,
+            ...districts.map(d => {
+              const cnt = countyBranches.filter(b => b.district === d).length;
+              const active = state.selectedDistrict === d;
+              return `<button type="button" data-district="${d}" class="dist-chip shrink-0 px-2.5 py-1 rounded-full text-xs font-bold border ${active ? 'bg-[#007c6e] text-white border-[#007c6e]' : 'bg-white text-gray-700 border-gray-200'}">${d} (${cnt})</button>`;
+            })
+          ].join("");
+        } else {
+          districtBar.classList.add("hidden");
+        }
+
+        if (filtered.length === 0) {
+          panelList.innerHTML = `
+            <div class="py-12 text-center text-gray-400">
+              <p class="text-sm font-bold text-gray-600">此行政區無符合條件的分行</p>
+              <p class="text-xs mt-1">請嘗試清除搜尋關鍵字或切換行政區</p>
+            </div>
+          `;
+        } else {
+          panelList.innerHTML = filtered.map((b, idx) => renderBranchCard(b, idx + 1)).join("");
+        }
+        lucide.createIcons();
+        return;
+      }
+
+      // Case 2: Search active on Overview -> Show matching branches across Taiwan
+      btnMapBack.classList.add("hidden");
+      btnMapBack.classList.remove("inline-flex");
+      districtBar.classList.add("hidden");
+      mapLegend.classList.add("hidden");
+      mapBreadcrumb.textContent = "台灣本島與離島行政區";
+      mapSubHint.textContent = "點擊縣市區塊可放大區域地圖，查看分行與地址";
+
+      if (q) {
+        const matches = getFilteredBranches();
+        panelTitle.textContent = `搜尋結果：「${q}」`;
+        panelSubtitle.textContent = "點擊分行卡片即可直接放大該縣市地圖定位";
+        panelBadge.textContent = `${matches.length} 筆`;
+
+        if (matches.length === 0) {
+          panelList.innerHTML = `
+            <div class="py-12 text-center text-gray-400">
+              <p class="text-sm font-bold text-gray-600">找不到符合「${escapeHtml(q)}」的分行</p>
+              <p class="text-xs mt-1">可嘗試輸入縣市名稱、路名或分行代碼</p>
+            </div>
+          `;
+        } else {
+          panelList.innerHTML = matches.map((b, idx) => renderBranchCard(b, idx + 1, true)).join("");
+        }
+        lucide.createIcons();
+        return;
+      }
+
+      // Case 3: Overview -> LINE TODAY Style County Leaderboard
+      const isRepairMode = state.filterRepairOnly;
+      const targetCounties = ALL_COUNTIES
+        .filter(c => state.selectedRegion === "ALL" || c.region === state.selectedRegion)
+        .map(c => {
+          const rStats = getCountyRepairStats(c.name);
+          return {
+            ...c,
+            count: isRepairMode ? rStats.total : (state.countyCounts[c.name] || 0),
+            rStats
+          };
+        })
+        .filter(c => !isRepairMode || c.count > 0)
+        .sort((a, b) => {
+          if (isRepairMode) {
+            // Sort by Green -> Yellow -> Red
+            if (b.rStats.green !== a.rStats.green) return b.rStats.green - a.rStats.green;
+            if (b.rStats.yellow !== a.rStats.yellow) return b.rStats.yellow - a.rStats.yellow;
+            if (b.rStats.red !== a.rStats.red) return b.rStats.red - a.rStats.red;
+          }
+          return b.count - a.count;
+        });
+
+      const maxCount = Math.max(1, ...targetCounties.map(c => c.count));
+      panelTitle.textContent = isRepairMode
+        ? "各縣市報修件數排行（綠→黃→紅）"
+        : (state.selectedRegion === "ALL" ? "各縣市分行數量排行" : `${state.selectedRegion} 縣市分行統計`);
+      panelSubtitle.textContent = isRepairMode
+        ? "顯示各縣市報修總件數與燈號分佈，點擊可放大檢視"
+        : "點擊任一縣市，立即放大區域地圖並對照地址";
+      panelBadge.textContent = isRepairMode
+        ? `${targetCounties.reduce((s, c) => s + c.count, 0)} 件`
+        : `${targetCounties.length} 縣市`;
+
+      panelList.innerHTML = targetCounties.length === 0 ? `
+        <div class="py-12 text-center text-gray-400">
+          <p class="text-sm font-bold text-gray-600">目前篩選範圍內無報修案件</p>
+        </div>
+      ` : targetCounties.map((c, idx) => {
+        const pct = (c.count / maxCount) * 100;
+        const barColor = c.count === 0 ? "#cbd5e1" : c.count >= 13 ? "#007c6e" : "#10b981";
+        const dotsHtml = isRepairMode ? `
+          <div class="flex items-center gap-1.5 text-[11px] font-bold">
+            ${c.rStats.green > 0 ? `<span class="inline-flex items-center gap-0.5 text-green-700"><span class="w-2 h-2 rounded-full bg-green-500"></span>${c.rStats.green}</span>` : ""}
+            ${c.rStats.yellow > 0 ? `<span class="inline-flex items-center gap-0.5 text-yellow-700"><span class="w-2 h-2 rounded-full bg-yellow-500"></span>${c.rStats.yellow}</span>` : ""}
+            ${c.rStats.red > 0 ? `<span class="inline-flex items-center gap-0.5 text-red-700"><span class="w-2 h-2 rounded-full bg-red-500"></span>${c.rStats.red}</span>` : ""}
+          </div>
+        ` : (c.rStats.total > 0 ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">報修 ${c.rStats.total}</span>` : "");
+
+        return `
+          <button
+            type="button"
+            data-county="${c.name}"
+            class="county-row w-full text-left p-3 rounded-xl border border-gray-100 hover:border-[#007c6e]/40 hover:bg-emerald-50/40 active:bg-emerald-50 transition flex items-center gap-3 bg-white shadow-2xs"
+          >
+            <div class="w-6 h-6 rounded-lg ${idx < 3 && c.count > 0 ? 'bg-[#007c6e] text-white' : 'bg-gray-100 text-gray-500'} text-xs font-extrabold flex items-center justify-center shrink-0">
+              ${idx + 1}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-sm font-extrabold text-gray-900">${c.name}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 font-bold">${c.region}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  ${dotsHtml}
+                  <span class="text-sm font-black ${c.count > 0 ? 'text-[#007c6e]' : 'text-gray-400'}">
+                    ${c.count} <span class="text-[11px] font-bold">${isRepairMode ? '件' : '家'}</span>
+                  </span>
+                </div>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                ${isRepairMode ? `
+                  <div class="h-full flex">
+                    <div style="width:${(c.rStats.green / Math.max(1, c.count)) * pct}%; background:#22c55e"></div>
+                    <div style="width:${(c.rStats.yellow / Math.max(1, c.count)) * pct}%; background:#eab308"></div>
+                    <div style="width:${(c.rStats.red / Math.max(1, c.count)) * pct}%; background:#ef4444"></div>
+                  </div>
+                ` : `<div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${barColor}"></div>`}
+              </div>
+            </div>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-gray-400 shrink-0"></i>
+          </button>
+        `;
+      }).join("");
+
+      lucide.createIcons();
+    }
+
+    function renderBranchRepairsHTML(code) {
+      const list = state.repairCasesByCode[code];
+      if (!list || list.length === 0) return "";
+      return `
+        <div class="mt-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="text-[11px] font-extrabold text-gray-700 flex items-center justify-between">
+            <span>報修案件 (${list.length})</span>
+            <span class="text-[10px] font-medium text-gray-400">綠≦1.5天・黃1.5~3天・紅＞3天</span>
+          </div>
+          ${list.map(item => `
+            <div class="flex items-start gap-2 text-xs leading-snug">
+              <span class="w-2.5 h-2.5 rounded-full ${item.status.dotClass} shrink-0 mt-1" title="${item.status.label}"></span>
+              <span class="flex-1 text-gray-800 font-medium">${escapeHtml(item.content)}</span>
+              <span class="shrink-0 px-1.5 py-0.5 rounded border text-[10px] font-bold ${item.status.badgeClass}">
+                ${item.days.toFixed(1)}天
+              </span>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function renderBranchCard(b, indexNum, showCounty = false) {
+      const isSelected = state.selectedBranchCode === b.code;
+      const gmapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("中國信託 " + b.name + " " + b.address)}`;
+      return `
+        <div
+          id="branch-card-${b.code}"
+          data-branch="${b.code}"
+          data-county="${b.county}"
+          class="branch-card p-3 rounded-xl border transition cursor-pointer ${
+            isSelected
+              ? "border-[#007c6e] bg-emerald-50/70 ring-2 ring-[#007c6e]/20"
+              : "border-gray-200 bg-white hover:border-gray-300"
+          }"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <span class="w-6 h-6 rounded-full ${isSelected ? 'bg-red-600' : 'bg-[#007c6e]'} text-white text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                ${indexNum}
+              </span>
+              <div class="min-w-0">
+                <div class="flex items-center flex-wrap gap-1.5">
+                  <h3 class="text-sm font-extrabold text-gray-900">${escapeHtml(b.name)}</h3>
+                  <span class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 text-[10px] font-bold">${b.code.startsWith("CTBC-") ? "官方據點" : "代碼 " + escapeHtml(b.code)}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-100/80 text-emerald-800 text-[10px] font-bold">
+                    ${showCounty ? escapeHtml(b.county + " ") : ""}${escapeHtml(b.district)}
+                  </span>
+                </div>
+                <p class="text-xs text-gray-700 mt-1 leading-relaxed font-medium">
+                  ${escapeHtml(b.address)}
+                </p>
+                ${(b.phone || b.contact) ? `<p class="text-[11px] text-gray-500 mt-0.5">${b.phone ? `電話：${escapeHtml(b.phone)}` : ""}${b.phone && b.contact ? "　｜　" : ""}${b.contact ? `聯絡人：${escapeHtml(b.contact)}` : ""}</p>` : ""}
+                ${renderBranchRepairsHTML(b.code)}
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 mt-2.5 pt-2 border-t border-gray-100">
+            <button
+              type="button"
+              data-edit-branch="${escapeHtml(b.code)}"
+              class="btn-edit-branch py-1.5 px-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold flex items-center justify-center gap-1 transition"
+              title="編輯此分行資訊"
+            >
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              <span>編輯</span>
+            </button>
+            <button
+              type="button"
+              data-copy-addr="${escapeHtml(b.address)}"
+              class="btn-copy-addr flex-1 py-1.5 px-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold flex items-center justify-center gap-1 transition"
+            >
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>複製地址</span>
+            </button>
+            <a
+              href="${gmapUrl}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-gmap flex-1 py-1.5 px-2.5 rounded-lg bg-[#e6f4f2] hover:bg-[#d1ece8] text-[#007c6e] text-xs font-bold flex items-center justify-center gap-1 transition"
+            >
+              <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+              <span>Google 地圖</span>
+            </a>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. INTERACTION HANDLERS
+    // =========================================================================
+    function selectCounty(countyName) {
+      state.selectedCounty = countyName;
+      state.selectedDistrict = null;
+      state.selectedBranchCode = null;
+      hideCallout();
+      updateMapVisualState(true);
+      renderHeaderStats();
+      renderPanel();
+    }
+
+    function resetToOverview() {
+      state.selectedCounty = null;
+      state.selectedDistrict = null;
+      state.selectedBranchCode = null;
+      state.selectedRegion = "ALL";
+      state.searchQuery = "";
+      document.getElementById("searchInput").value = "";
+      document.getElementById("btnClearSearch").classList.add("hidden");
+      hideCallout();
+      updateMapVisualState(true);
+      renderHeaderStats();
+      renderPanel();
+    }
+
+    function selectBranch(code, scrollCard = false) {
+      const branch = RAW_BRANCHES.find(b => b.code === code);
+      if (!branch) return;
+
+      // If in overview search mode, zoom into that county first
+      if (state.selectedCounty !== branch.county) {
+        state.selectedCounty = branch.county;
+        state.selectedDistrict = null;
+        state.selectedBranchCode = code;
+        updateMapVisualState(true);
+        renderHeaderStats();
+        renderPanel();
+      } else {
+        state.selectedBranchCode = code;
+        renderBranchPins();
+        renderPanel();
+      }
+
+      showCallout(branch);
+
+      if (scrollCard) {
+        setTimeout(() => {
+          const card = document.getElementById(`branch-card-${code}`);
+          if (card) {
+            card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        }, 60);
+      }
+    }
+
+    function showCallout(branch) {
+      const callout = document.getElementById("mapCallout");
+      document.getElementById("calloutCode").textContent = branch.code.startsWith("CTBC-") ? "官方據點" : `代碼 ${branch.code}`;
+      document.getElementById("calloutDistrict").textContent = `${branch.county} ${branch.district}`;
+      document.getElementById("calloutName").textContent = branch.name;
+      document.getElementById("calloutAddress").textContent = branch.address;
+      const calloutRepairs = document.getElementById("calloutRepairs");
+      const rList = state.repairCasesByCode[branch.code];
+      if (rList && rList.length > 0) {
+        calloutRepairs.classList.remove("hidden");
+        calloutRepairs.innerHTML = rList.map(item => `
+          <div class="flex items-start gap-1.5 text-[11px] leading-snug">
+            <span class="w-2 h-2 rounded-full ${item.status.dotClass} shrink-0 mt-1"></span>
+            <span class="flex-1 text-gray-800 font-medium">${escapeHtml(item.content)}</span>
+            <span class="shrink-0 text-[10px] font-bold text-gray-500">${item.days.toFixed(1)}天</span>
+          </div>
+        `).join("");
+      } else {
+        calloutRepairs.classList.add("hidden");
+        calloutRepairs.innerHTML = "";
+      }
+      document.getElementById("btnCalloutCopy").setAttribute("data-copy-addr", branch.address);
+      document.getElementById("btnCalloutGmap").href =
+        `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("中國信託 " + branch.name + " " + branch.address)}`;
+      callout.classList.remove("hidden");
+      lucide.createIcons();
+    }
+
+    function hideCallout() {
+      document.getElementById("mapCallout").classList.add("hidden");
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("已複製分行地址")).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("已複製分行地址");
+      } catch (e) {
+        showToast("無法自動複製，請手動選取文字");
+      }
+      document.body.removeChild(ta);
+    }
+
+    le
